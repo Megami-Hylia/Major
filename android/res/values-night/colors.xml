@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#F2EFF7</color>
+    <color name="muted">#BFB6CA</color>
+    <color name="accent">#BF9BFC</color>
+    <color name="background">#18151E</color>
+    <color name="surface">#24202D</color>
+    <color name="control">#393144</color>
+    <color name="selected">#443259</color>
+    <color name="border">#51465F</color>
+    <color name="error">#FFADB0</color>
+    <color name="ripple">#33FFFFFF</color>
+    <bool name="light_bars">false</bool>
+</resources>

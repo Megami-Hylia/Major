@@ -1,0 +1,474 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Label, Muted, Section, Gap, Button, CheckBox, ComboBox, TextField, Expander } from "widgets.slint";
+
+// Values and actions shared by every page. Rust fills the properties and answers the callbacks.
+export global Usb {
+    in property <string> title: "Connessione Android";
+    in property <string> subtitle: "Collega un telefono per iniziare.";
+    in property <string> state-title: "Pronto quando lo sei tu";
+    in property <string> state-text: "Abilita Debug USB nelle opzioni sviluppatore di Android, collega un cavo dati e autorizza questo computer sul telefono.";
+    in property <bool> can-start;
+    in property <bool> can-stop;
+    in property <bool> can-screenshot;
+    in property <bool> can-record: true;
+    in-out property <bool> record;
+    in-out property <int> size: 3;
+    in-out property <int> bitrate: 2;
+    in-out property <int> fps: 1;
+    in-out property <bool> awake: true;
+    in-out property <bool> screen-off;
+    in-out property <bool> fullscreen;
+    in-out property <bool> reconnect: true;
+    in-out property <bool> uhid;
+    in property <string> status: "Inizializzazione…";
+    in property <bool> status-error;
+    in property <string> log;
+    callback start;
+    callback stop;
+    callback screenshot;
+    callback save;
+    callback help;
+}
+
+export global Settings {
+    in-out property <int> theme;
+    in-out property <int> start-page;
+    in-out property <bool> compact;
+    in-out property <bool> maximized;
+    in property <string> output;
+    in property <string> status: "Le modifiche vengono salvate automaticamente.";
+    in property <bool> status-error;
+    callback changed-by-user;
+    callback choose-folder;
+    callback open-folder;
+    callback open-diagnostics;
+}
+
+export global Phone {
+    in property <string> pc-name;
+    in property <[string]> addresses: ["Nessun indirizzo LAN"];
+    in property <string> code;
+    in property <string> expiry;
+    in property <string> status: "Preparazione del ricevitore…";
+    in property <string> info: "Nessun video ricevuto";
+    in property <bool> running: true;
+    in property <bool> has-video;
+    in property <image> video;
+    callback new-code;
+    callback revoke;
+    callback stop;
+}
+
+export global Apple {
+    in-out property <string> name;
+    in property <string> pin;
+    in property <string> status: "Preparazione…";
+    in property <string> caption: "Ricevitore spento";
+    in property <string> log;
+    in-out property <bool> log-open;
+    in property <bool> can-start;
+    in property <bool> can-stop;
+    in-out property <bool> details-hidden;
+    in property <bool> fullscreen;
+    // Where the native video window has to be.
+    out property <length> video-x;
+    out property <length> video-y;
+    out property <length> video-width;
+    out property <length> video-height;
+    callback video-moved;
+    callback start;
+    callback stop;
+    callback toggle-fullscreen;
+    public function place(x: length, y: length, w: length, h: length) {
+        video-x = x;
+        video-y = y;
+        video-width = w;
+        video-height = h;
+        video-moved();
+    }
+}
+
+component Sheet inherits Rectangle {
+    background: Theme.surface;
+    border-color: Theme.sheet-border;
+    border-width: 1px;
+    border-radius: 16px;
+}
+
+// Keeps a button at its natural width on the left.
+component Left inherits HorizontalLayout {
+    alignment: start;
+    spacing: 8px;
+}
+
+component Column inherits ScrollView {
+    content-width: self.visible-width;
+    content-height: content.preferred-height;
+    horizontal-scrollbar-policy: always-off;
+    content := VerticalLayout {
+        width: parent.visible-width;
+        padding-right: 14px;
+        alignment: start;
+        @children
+    }
+}
+
+export component UsbPage inherits Sheet {
+    VerticalLayout {
+        padding: 24px;
+        HorizontalLayout {
+            spacing: 24px;
+            vertical-stretch: 0;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                alignment: start;
+                Label { text: Usb.title; font-size: 24px; font-weight: 600; wrap: no-wrap; overflow: elide; }
+                Muted { text: Usb.subtitle; }
+            }
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 0;
+                Button { text: "Guida e comandi"; clicked => { Usb.help(); } }
+            }
+        }
+        Gap { size: 24px; }
+        HorizontalLayout {
+            spacing: 16px;
+            vertical-stretch: 1;
+            Column {
+                horizontal-stretch: 1;
+                Rectangle {
+                    background: Theme.subtle;
+                    border-radius: 8px;
+                    VerticalLayout {
+                        padding: 20px;
+                        Label { text: Usb.state-title; font-size: 18px; font-weight: 600; }
+                        Gap { size: 10px; }
+                        Muted { text: Usb.state-text; }
+                        Gap { size: 16px; }
+                        Left {
+                            Button { text: "Avvia mirroring"; primary: true; min-width: 166px; enabled: Usb.can-start; clicked => { Usb.start(); } }
+                        }
+                        Gap { size: 12px; }
+                        Left {
+                            Button { text: "Termina sessione"; enabled: Usb.can-stop; clicked => { Usb.stop(); } }
+                            Button { text: "Screenshot"; enabled: Usb.can-screenshot; clicked => { Usb.screenshot(); } }
+                        }
+                        Gap { size: 12px; }
+                        Muted { text: "Lo schermo si apre in una finestra dedicata, ridimensionabile e a schermo intero."; font-size: 12px; }
+                    }
+                }
+                Gap { size: 24px; }
+                Section { text: "Acquisizioni"; }
+                Gap { size: 8px; }
+                CheckBox { text: "Registra il video dall'avvio"; enabled: Usb.can-record; checked <=> Usb.record; }
+                Gap { size: 6px; }
+                Muted { text: "Video MP4 e screenshot PNG vengono salvati nella cartella scelta. Le impostazioni si applicano alla prossima sessione."; }
+                Gap { size: 12px; }
+                Label { text: Settings.output; font-size: 12px; wrap: no-wrap; overflow: elide; }
+                Gap { size: 8px; }
+                Left { Button { text: "Cambia cartella…"; clicked => { Settings.choose-folder(); } } }
+                Gap { size: 24px; }
+                Section { text: "Controllo e appunti"; }
+                Gap { size: 12px; }
+                Muted { text: "Clic e trascinamento per il touch, rotella per scorrere. Scrivi direttamente nella finestra del telefono. Ctrl+V incolla gli appunti; Alt+F attiva lo schermo intero."; }
+                Gap { size: 12px; }
+                Muted { text: "Gli appunti dipendono dalla versione Android e dai permessi del dispositivo. Le schermate protette possono apparire nere."; font-size: 12px; }
+            }
+            Column {
+                width: 260px;
+                horizontal-stretch: 0;
+                Section { text: "Qualità e comportamento"; }
+                Gap { size: 12px; }
+                Label { text: "Lato massimo"; }
+                Gap { size: 6px; }
+                ComboBox { label: "Lato massimo video"; model: ["Originale", "960 px", "1280 px", "1920 px", "2560 px"]; current-index <=> Usb.size; }
+                Gap { size: 16px; }
+                Label { text: "Bitrate video"; }
+                Gap { size: 6px; }
+                ComboBox { label: "Bitrate video"; model: ["2 Mbps", "4 Mbps", "8 Mbps", "16 Mbps", "32 Mbps"]; current-index <=> Usb.bitrate; }
+                Gap { size: 16px; }
+                Label { text: "Limite frame rate"; }
+                Gap { size: 6px; }
+                ComboBox { label: "Frame rate"; model: ["30 fps", "60 fps", "90 fps", "120 fps"]; current-index <=> Usb.fps; }
+                Gap { size: 18px; }
+                CheckBox { text: "Mantieni telefono attivo"; checked <=> Usb.awake; }
+                CheckBox { text: "Spegni schermo del telefono"; checked <=> Usb.screen-off; }
+                CheckBox { text: "Avvia a schermo intero"; checked <=> Usb.fullscreen; }
+                CheckBox { text: "Riconnetti se si scollega"; checked <=> Usb.reconnect; }
+                CheckBox { text: "Tastiera fisica (UHID)"; checked <=> Usb.uhid; }
+                Gap { size: 8px; }
+                Muted { text: "Per una connessione più fluida, prova 1280 px e 4 Mbps. Il frame rate effettivo dipende dal telefono e dai cambiamenti sullo schermo."; font-size: 12px; }
+                Gap { size: 16px; }
+                Button { text: "Salva impostazioni"; clicked => { Usb.save(); } }
+            }
+        }
+        Gap { size: 20px; }
+        Rectangle {
+            vertical-stretch: 0;
+            background: Theme.subtle;
+            border-radius: 6px;
+            HorizontalLayout {
+                padding: 10px;
+                padding-left: 12px;
+                padding-right: 12px;
+                Label { text: Usb.status; color: Usb.status-error ? Theme.error : Theme.ink; accessible-role: text; }
+            }
+        }
+        Gap { size: 12px; }
+        Expander { title: "Registro sessioni"; content: Usb.log; vertical-stretch: 0; }
+    }
+}
+
+export component SettingsPage inherits Sheet {
+    Column {
+        x: 32px;
+        y: 1px;
+        width: parent.width - 40px;
+        height: parent.height - 2px;
+        Gap { size: 31px; }
+        Label { text: "Impostazioni"; font-size: 28px; font-weight: 600; }
+        Gap { size: 6px; }
+        Muted { text: "Major, come preferisci tu."; }
+        Gap { size: 28px; }
+        Section { text: "Aspetto"; }
+        Gap { size: 12px; }
+        Label { text: "Tema dell’app"; }
+        Gap { size: 8px; }
+        Left { ComboBox { width: 300px; label: "Tema dell’app"; model: ["Segui Windows", "Chiaro", "Scuro"]; current-index <=> Settings.theme; selected => { Settings.changed-by-user(); } } }
+        Gap { size: 8px; }
+        Muted { text: "Si applica subito. Con Segui Windows, Major segue il tema delle app di sistema."; }
+        Gap { size: 14px; }
+        CheckBox { text: "Barra laterale compatta"; checked <=> Settings.compact; toggled => { Settings.changed-by-user(); } }
+        Gap { size: 26px; }
+        Section { text: "Avvio"; }
+        Gap { size: 12px; }
+        Label { text: "Pagina da aprire"; }
+        Gap { size: 8px; }
+        Left { ComboBox { width: 300px; label: "Pagina iniziale"; model: ["Android USB / ADB", "Ricevi da iPhone/iPad", "Ricevi da Android Wi-Fi"]; current-index <=> Settings.start-page; selected => { Settings.changed-by-user(); } } }
+        Gap { size: 8px; }
+        Muted { text: "Scegliendo una pagina di ricezione, il ricevitore si attiva all’apertura di Major."; }
+        Gap { size: 10px; }
+        CheckBox { text: "Apri la finestra massimizzata"; checked <=> Settings.maximized; toggled => { Settings.changed-by-user(); } }
+        Gap { size: 26px; }
+        Section { text: "Screenshot e registrazioni"; }
+        Gap { size: 12px; }
+        Muted { text: "Cartella usata dalle sessioni Android USB / ADB."; }
+        Gap { size: 10px; }
+        Label { text: Settings.output; }
+        Gap { size: 12px; }
+        Left {
+            Button { text: "Cambia cartella…"; clicked => { Settings.choose-folder(); } }
+            Button { text: "Apri cartella"; clicked => { Settings.open-folder(); } }
+        }
+        Gap { size: 32px; }
+        Section { text: "Diagnostica"; }
+        Gap { size: 12px; }
+        Left { Button { text: "Apri cartella diagnostica"; clicked => { Settings.open-diagnostics(); } } }
+        Gap { size: 8px; }
+        Muted { text: "I registri aiutano a individuare problemi di connessione. Possono contenere nomi e indirizzi dei dispositivi."; }
+        Gap { size: 20px; }
+        Muted { text: Settings.status; color: Settings.status-error ? Theme.error : Theme.muted; }
+        Gap { size: 32px; }
+    }
+}
+
+export component PhonePage inherits Rectangle {
+    VerticalLayout {
+        padding: 24px;
+        HorizontalLayout {
+            spacing: 24px;
+            vertical-stretch: 0;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                Label { text: "Ricevi da Android"; font-size: 24px; font-weight: 600; }
+                Muted { text: "Apri Major sul telefono, associa questo PC e condividi lo schermo."; }
+            }
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 0;
+                Button { text: "Interrompi ricezione"; enabled: Phone.running; clicked => { Phone.stop(); } }
+            }
+        }
+        Gap { size: 24px; }
+        HorizontalLayout {
+            spacing: 16px;
+            vertical-stretch: 1;
+            Column {
+                width: 308px;
+                horizontal-stretch: 0;
+                Rectangle {
+                    background: Theme.surface;
+                    border-radius: 8px;
+                    VerticalLayout {
+                        padding: 20px;
+                        Section { text: "Questo computer"; }
+                        Gap { size: 12px; }
+                        Label { text: Phone.pc-name; font-size: 18px; font-weight: 600; }
+                        Gap { size: 16px; }
+                        Label { text: "Indirizzo da inserire sul telefono"; }
+                        Gap { size: 6px; }
+                        ComboBox { label: "Indirizzo di questo PC"; model: Phone.addresses; }
+                        Gap { size: 8px; }
+                        Muted { text: "Porta 49977 · Stessa rete Wi-Fi"; font-size: 12px; }
+                        Gap { size: 20px; }
+                        Label { text: "Codice temporaneo"; }
+                        Gap { size: 6px; }
+                        TextField { label: "Codice temporaneo di associazione"; text: Phone.code; read-only: true; family: "Consolas"; text-size: 16px; }
+                        Gap { size: 8px; }
+                        Muted { text: Phone.expiry; font-size: 12px; }
+                        Gap { size: 12px; }
+                        Button { text: "Nuovo codice"; enabled: Phone.running; clicked => { Phone.new-code(); } }
+                        Gap { size: 12px; }
+                        Muted { text: "Il codice vale per un solo telefono. Comunicalo solo al dispositivo che vuoi associare."; font-size: 12px; }
+                    }
+                }
+                Gap { size: 24px; }
+                Section { text: "Dopo l'associazione"; }
+                Gap { size: 12px; }
+                Muted { text: "Sul telefono premi Condividi schermo e accetta la richiesta di Android. Questa modalità trasmette solo video: non richiede Debug USB e non offre il controllo remoto."; }
+                Gap { size: 16px; }
+                Muted { text: "La chiusura di questa finestra interrompe la ricezione. Puoi fermare la condivisione anche dal telefono o dalla sua notifica."; }
+                Gap { size: 16px; }
+                Button { text: "Revoca telefoni associati"; enabled: Phone.running; clicked => { Phone.revoke(); } }
+                Gap { size: 16px; }
+                Muted { text: "Se la connessione non arriva, verifica l'indirizzo e consenti Major sulla rete privata nel firewall di Windows."; font-size: 12px; }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #101112;
+                border-radius: 8px;
+                clip: true;
+                if Phone.has-video: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: Phone.video;
+                    image-fit: contain;
+                    accessible-role: image;
+                    accessible-label: "Schermo Android ricevuto";
+                }
+                if !Phone.has-video: VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Text { text: "In attesa dello schermo"; color: white; font-size: 22px; font-weight: 600; horizontal-alignment: center; }
+                    Text { text: "Il video appare qui dopo il consenso sul telefono."; color: #C6C9CA; horizontal-alignment: center; }
+                }
+                Rectangle {
+                    x: 12px;
+                    y: 12px;
+                    width: info.preferred-width + 24px;
+                    height: 32px;
+                    border-radius: 6px;
+                    background: #101112cc;
+                    info := Text { text: Phone.info; color: white; font-size: 12px; }
+                }
+            }
+        }
+        Gap { size: 20px; }
+        Rectangle {
+            vertical-stretch: 0;
+            background: Theme.surface;
+            border-radius: 6px;
+            HorizontalLayout { padding: 12px; Label { text: Phone.status; accessible-role: text; } }
+        }
+    }
+}
+
+export component ApplePage inherits Rectangle {
+    property <bool> wide: Apple.fullscreen || Apple.details-hidden;
+    VerticalLayout {
+        padding: Apple.fullscreen ? 8px : 24px;
+        if !Apple.fullscreen: VerticalLayout {
+            vertical-stretch: 0;
+            padding-bottom: 22px;
+            spacing: 6px;
+            Label { text: "Ricevi da iPhone/iPad"; font-size: 24px; font-weight: 600; }
+            Muted { text: "Duplica schermo e audio sulla stessa rete locale, senza app sul dispositivo."; }
+        }
+        HorizontalLayout {
+            spacing: wide ? 0px : 16px;
+            vertical-stretch: 1;
+            if !wide: Column {
+                width: 308px;
+                horizontal-stretch: 0;
+                Section { text: "Nome in Duplica schermo"; }
+                Gap { size: 12px; }
+                TextField { label: "Nome ricevitore AirPlay"; enabled: Apple.can-start; text <=> Apple.name; }
+                Gap { size: 8px; }
+                Muted { text: "Il nome si applica al prossimo avvio."; font-size: 12px; }
+                Gap { size: 16px; }
+                Button { text: "Attiva ricezione"; primary: true; enabled: Apple.can-start; clicked => { Apple.start(); } }
+                Gap { size: 20px; }
+                Rectangle {
+                    background: Theme.surface;
+                    border-color: Theme.sheet-border;
+                    border-width: 1px;
+                    border-radius: 6px;
+                    VerticalLayout {
+                        padding: 16px;
+                        Label { text: "Codice sul dispositivo"; font-weight: 600; }
+                        Gap { size: 8px; }
+                        Label { text: Apple.pin == "" ? "—" : Apple.pin; font-family: "Consolas"; font-size: 32px; }
+                        Gap { size: 6px; }
+                        Muted { text: Apple.pin == "" ? "Il codice serve solo al primo collegamento di ogni iPhone o iPad." : "Inserisci questo codice sul dispositivo: dalla prossima volta non servirà più."; font-size: 12px; }
+                    }
+                }
+                Gap { size: 20px; }
+                Section { text: "Dal tuo iPhone o iPad"; }
+                Gap { size: 12px; }
+                Muted { text: "1. Collegati alla stessa rete del PC.\n2. Apri Centro di Controllo.\n3. Tocca Duplica schermo (due rettangoli).\n4. Scegli il nome di questo ricevitore.\n5. Solo la prima volta: inserisci il codice mostrato qui."; }
+                Gap { size: 20px; }
+                Section { text: "Se il PC non compare"; }
+                Gap { size: 12px; }
+                Muted { text: "Evita la rete ospiti e l'isolamento dei dispositivi sul router. Consenti Major e il ricevitore sulla rete privata nel firewall. VPN e filtri multicast possono impedire la scoperta."; font-size: 12px; }
+                Gap { size: 16px; }
+                Muted { text: "Video e audio ricevuti; nessun controllo remoto. Alcuni contenuti protetti possono apparire neri. Il backend UxPlay 1.74 è sperimentale."; font-size: 12px; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 10px;
+                Muted { text: Apple.caption; vertical-stretch: 0; accessible-role: text; }
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: #101112;
+                    // The Apple video is drawn by a native window laid over this area.
+                    area := Rectangle {
+                        property <length> left: self.absolute-position.x;
+                        property <length> top: self.absolute-position.y;
+                        function report() { Apple.place(left, top, self.width, self.height); }
+                        init => { report(); }
+                        changed left => { report(); }
+                        changed top => { report(); }
+                        changed width => { report(); }
+                        changed height => { report(); }
+                    }
+                }
+            }
+        }
+        Gap { size: 18px; }
+        HorizontalLayout {
+            spacing: 8px;
+            vertical-stretch: 0;
+            Label { text: Apple.status; vertical-alignment: center; horizontal-stretch: 1; accessible-role: text; }
+            if Apple.pin != "": Rectangle {
+                background: Theme.surface;
+                border-radius: 6px;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Label { text: "Codice: " + Apple.pin; font-family: "Consolas"; font-size: 24px; font-weight: 600; wrap: no-wrap; vertical-alignment: center; }
+                }
+            }
+            Button { text: Apple.details-hidden ? "Mostra dettagli" : "Nascondi dettagli"; enabled: !Apple.fullscreen; clicked => { Apple.details-hidden = !Apple.details-hidden; } }
+            Button { text: Apple.fullscreen ? "Esci · Esc / F11" : "Schermo intero · F11"; clicked => { Apple.toggle-fullscreen(); } }
+            Button { text: "Interrompi ricezione"; enabled: Apple.can-stop; clicked => { Apple.stop(); } }
+        }
+        if !Apple.fullscreen: VerticalLayout {
+            vertical-stretch: 0;
+            padding-top: 10px;
+            Expander { title: "Diagnostica AirPlay"; content: Apple.log; box-height: 100px; expanded <=> Apple.log-open; }
+        }
+    }
+}

@@ -1,0 +1,160 @@
+import { ScrollView, AboutSlint } from "std-widgets.slint";
+import { Theme, Label, Muted, Section, Gap, Button, TextField } from "widgets.slint";
+
+component Card inherits Rectangle {
+    background: Theme.surface;
+    border-radius: 8px;
+    VerticalLayout { padding: 20px; @children }
+}
+
+export component WifiDialog inherits Window {
+    title: "Collega via Wi-Fi · Major";
+    icon: @image-url("../assets/major.png");
+    background: Theme.background;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+    preferred-width: 584px;
+    preferred-height: 725px;
+    min-width: 560px;
+    min-height: 725px;
+    in property <bool> dark;
+    in property <bool> busy;
+    in property <string> result: "Il codice non viene salvato. Puoi usare USB in alternativa.";
+    in-out property <string> pair-address;
+    in-out property <string> pair-code;
+    in-out property <string> connect-address;
+    callback pair;
+    callback connect;
+    callback dismiss;
+    init => { Theme.dark = root.dark; }
+    changed dark => { Theme.dark = root.dark; }
+    FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) { root.dismiss(); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            padding: 24px;
+            Label { text: "Collega via Wi-Fi"; font-size: 24px; font-weight: 600; }
+            Gap { size: 10px; }
+            Muted { text: "Android 11+ · Computer e telefono sulla stessa rete."; }
+            Gap { size: 20px; }
+            Card {
+                Section { text: "Associa il computer"; }
+                Gap { size: 12px; }
+                Muted { text: "Sul telefono apri Opzioni sviluppatore → Debug wireless → Associa dispositivo con codice. Mantieni aperta questa schermata e riporta l'indirizzo e il codice mostrati."; }
+                Gap { size: 16px; }
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+                        Label { text: "Indirizzo (IP:porta)"; }
+                        TextField { label: "Indirizzo di associazione"; placeholder: "192.168.1.42:37123"; text <=> root.pair-address; }
+                    }
+                    VerticalLayout {
+                        width: 132px;
+                        spacing: 6px;
+                        Label { text: "Codice a 6 cifre"; }
+                        TextField { label: "Codice di associazione"; password: true; text <=> root.pair-code; accepted => { root.pair(); } }
+                    }
+                }
+                Gap { size: 16px; }
+                HorizontalLayout { alignment: start; Button { text: "Associa computer"; enabled: !root.busy; clicked => { root.pair(); } } }
+            }
+            Gap { size: 20px; }
+            Card {
+                Section { text: "Connetti il telefono"; }
+                Gap { size: 12px; }
+                Muted { text: "Torna alla schermata principale di Debug wireless. Inserisci l'indirizzo IP e la porta di connessione: la porta è normalmente diversa da quella di associazione. Se il telefono è già associato, puoi iniziare da qui."; }
+                Gap { size: 16px; }
+                Label { text: "Indirizzo di connessione (IP:porta)"; }
+                Gap { size: 6px; }
+                TextField { label: "Indirizzo di connessione"; text <=> root.connect-address; accepted => { root.connect(); } }
+                Gap { size: 16px; }
+                HorizontalLayout { alignment: start; Button { text: "Connetti dispositivo"; primary: true; enabled: !root.busy; clicked => { root.connect(); } } }
+            }
+            Rectangle { vertical-stretch: 1; }
+            Gap { size: 16px; }
+            HorizontalLayout {
+                spacing: 16px;
+                Muted { text: root.result; accessible-role: text; horizontal-stretch: 1; vertical-alignment: center; }
+                VerticalLayout { alignment: end; Button { text: "Chiudi"; clicked => { root.dismiss(); } } }
+            }
+        }
+    }
+}
+
+component Shortcut inherits HorizontalLayout {
+    in property <string> keys;
+    in property <string> action;
+    height: 32px;
+    Label { width: 180px; text: keys; }
+    Label { text: action; horizontal-stretch: 1; }
+}
+
+export component HelpDialog inherits Window {
+    title: "Guida e comandi · Major";
+    icon: @image-url("../assets/major.png");
+    background: Theme.background;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+    preferred-width: 634px;
+    preferred-height: 621px;
+    min-width: 504px;
+    min-height: 461px;
+    in property <bool> dark;
+    in property <string> version;
+    callback dismiss;
+    init => { Theme.dark = root.dark; }
+    changed dark => { Theme.dark = root.dark; }
+    FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) { root.dismiss(); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            padding: 28px;
+            spacing: 16px;
+            ScrollView {
+                content-width: self.visible-width;
+                content-height: content.preferred-height;
+                content := VerticalLayout {
+                    width: parent.visible-width;
+                    padding-right: 14px;
+                    alignment: start;
+                    Label { text: "Guida e comandi"; font-size: 24px; font-weight: 600; }
+                    Gap { size: 24px; }
+                    Section { text: "Collegamento USB"; }
+                    Gap { size: 12px; }
+                    Muted { text: "Abilita le opzioni sviluppatore di Android (tocca più volte Numero build in Informazioni sul telefono), poi Debug USB. Collega un cavo che trasmetta dati, sblocca il telefono e autorizza l'impronta RSA di questo computer. Seleziona il telefono e premi Avvia mirroring."; }
+                    Gap { size: 24px; }
+                    Section { text: "Nella finestra del telefono"; }
+                    Gap { size: 12px; }
+                    Shortcut { keys: "Clic / trascinamento"; action: "Tocca / trascina sul telefono"; }
+                    Shortcut { keys: "Rotella mouse"; action: "Scorre il contenuto"; }
+                    Shortcut { keys: "Alt sinistro + F / F11"; action: "Schermo intero"; }
+                    Shortcut { keys: "Alt sinistro + ← / →"; action: "Ruota la vista sul computer"; }
+                    Shortcut { keys: "Alt sinistro + R"; action: "Richiede la rotazione ad Android"; }
+                    Shortcut { keys: "Alt sinistro + H / B"; action: "Home / Indietro"; }
+                    Shortcut { keys: "Ctrl + V"; action: "Incolla appunti sul telefono"; }
+                    Shortcut { keys: "Alt sinistro + C"; action: "Copia selezione Android sul PC"; }
+                    Gap { size: 24px; }
+                    Section { text: "Se qualcosa non funziona"; }
+                    Gap { size: 12px; }
+                    Muted { text: "Nessun dispositivo: prova un altro cavo o porta, verifica Debug USB e installa il driver USB ufficiale del produttore se richiesto. Non autorizzato: accetta la richiesta sul telefono. Input bloccato: alcuni produttori richiedono anche Debug USB (impostazioni sicurezza) e un riavvio. Non modificare queste impostazioni se il telefono è gestito dalla tua organizzazione."; }
+                    Gap { size: 16px; }
+                    Muted { text: "Tastiera: il metodo standard ha limiti con Unicode e layout. Per una tastiera fisica virtuale attiva UHID (Android 9+) e scegli il layout nelle impostazioni Android. Gli appunti possono richiedere Android 7 o successivo; alcuni campi o app ne limitano l'uso."; }
+                    Gap { size: 16px; }
+                    Muted { text: "Registrazione: selezionala prima dell'avvio. Termina la sessione dalla finestra o dal pannello per finalizzare il file. Dopo una disconnessione imprevista il file può essere incompleto; una riconnessione crea un nuovo segmento. Audio non incluso in questa versione."; }
+                    Gap { size: 16px; }
+                    Muted { text: "Major " + root.version + " · Interfaccia e codice originali. Motore scrcpy 5.0 e Android Debug Bridge. Nessun account o servizio online richiesto. Licenze e sorgenti dei componenti sono inclusi nel pacchetto."; font-size: 12px; }
+                    Gap { size: 14px; }
+                    // Asked by Slint's royalty-free licence.
+                    HorizontalLayout { alignment: start; AboutSlint { width: 180px; } }
+                }
+            }
+            HorizontalLayout { alignment: end; vertical-stretch: 0; Button { text: "Chiudi"; clicked => { root.dismiss(); } } }
+        }
+    }
+}

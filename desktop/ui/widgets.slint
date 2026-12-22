@@ -1,0 +1,421 @@
+import { Palette, ScrollView } from "std-widgets.slint";
+
+export global Theme {
+    in-out property <bool> dark;
+    out property <brush> ink: dark ? #F2EFF7 : #201529;
+    out property <brush> muted: dark ? #BFB6CA : #665B70;
+    out property <brush> accent: dark ? #BF9BFC : #7544B4;
+    out property <brush> background: dark ? #18151E : #F6F3FA;
+    out property <brush> surface: dark ? #24202D : #FFFFFF;
+    out property <brush> subtle: dark ? #2E2838 : #F5F1FA;
+    out property <brush> control: dark ? #393144 : #ECE5F4;
+    out property <brush> selected: dark ? #443259 : #E8D9FC;
+    out property <brush> border: dark ? #51465F : #D7CBDF;
+    out property <brush> sheet-border: dark ? #3D3449 : #EAE2F1;
+    out property <brush> primary: #BF9BFC;
+    out property <brush> primary-ink: #260B43;
+    out property <brush> error: dark ? #FFADB0 : #A51F25;
+    changed dark => { Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light; }
+}
+
+export component Label inherits Text {
+    color: Theme.ink;
+    wrap: word-wrap;
+}
+
+export component Muted inherits Text {
+    color: Theme.muted;
+    wrap: word-wrap;
+}
+
+export component Section inherits Text {
+    color: Theme.ink;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+export component Gap inherits Rectangle {
+    in property <length> size;
+    height: size;
+    vertical-stretch: 0;
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    in property <length> text-size: 14px;
+    in property <length> side-padding: 14px;
+    in property <string> label: text;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked;
+
+    height: 36px;
+    min-width: caption.preferred-width + 2 * side-padding;
+    preferred-width: self.min-width;
+    horizontal-stretch: 0;
+    border-radius: 6px;
+    background: primary ? Theme.primary : Theme.control;
+    border-width: scope.has-focus && scope.by-key ? 2px : 0px;
+    border-color: Theme.accent;
+    opacity: !enabled ? 0.42 : touch.pressed ? 0.65 : touch.has-hover ? 0.82 : 1;
+    animate opacity { duration: 90ms; }
+
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (enabled) { root.clicked(); } }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { scope.by-key = false; scope.focus(); root.clicked(); }
+    }
+    scope := FocusScope {
+        property <bool> by-key: true;
+        width: 0px;
+        enabled: root.enabled;
+        focus-on-click: false;
+        focus-gained(reason) => { by-key = reason != FocusReason.pointer-click && reason != FocusReason.programmatic; }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    caption := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.primary ? Theme.primary-ink : Theme.ink;
+        font-size: root.text-size;
+        font-weight: root.primary ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component CheckBox inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    callback toggled;
+
+    height: 30px;
+    opacity: enabled ? 1 : 0.5;
+    accessible-role: checkbox;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-enabled: enabled;
+    accessible-action-default => { root.toggle(); }
+    function toggle() {
+        if (enabled) { checked = !checked; root.toggled(); }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggle(); }
+    }
+    scope := FocusScope {
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " ") { root.toggle(); return accept; }
+            return reject;
+        }
+    }
+    HorizontalLayout {
+        spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            box := Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 5px;
+                border-width: 1.5px;
+                border-color: scope.has-focus || touch.has-hover ? Theme.accent : Theme.muted;
+                background: root.checked ? Theme.primary : Theme.surface;
+                animate background { duration: 90ms; }
+                if root.checked: Path {
+                    width: 10px;
+                    height: 8px;
+                    viewbox-width: 10;
+                    viewbox-height: 8;
+                    stroke: Theme.primary-ink;
+                    stroke-width: 2px;
+                    commands: "M1,4 L4,7 L9,1";
+                }
+            }
+        }
+        Text {
+            text: root.text;
+            color: Theme.ink;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+export component ComboBox inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    in property <string> label;
+    callback selected(int);
+
+    property <bool> open: popup.is-open;
+    property <int> highlighted;
+
+    height: 38px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: touch.has-hover || scope.has-focus || open ? Theme.accent : Theme.border;
+    background: Theme.surface;
+    accessible-role: combobox;
+    accessible-label: label;
+    accessible-value: model[current-index];
+    accessible-expandable: true;
+    accessible-expanded: open;
+    accessible-action-default => { root.toggle(); }
+
+    function pick(index: int) {
+        if (index >= 0 && index < model.length && index != current-index) {
+            current-index = index;
+            root.selected(index);
+        }
+    }
+    function toggle() {
+        if (open) { popup.close(); } else { highlighted = current-index; popup.show(); }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { scope.focus(); root.toggle(); }
+    }
+    scope := FocusScope {
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow) { root.pick(root.current-index + 1); return accept; }
+            if (event.text == Key.UpArrow) { root.pick(root.current-index - 1); return accept; }
+            if (event.text == Key.Return || event.text == " ") { root.toggle(); return accept; }
+            return reject;
+        }
+    }
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text {
+            text: root.model[root.current-index];
+            color: Theme.ink;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            Path {
+                width: 9px;
+                height: 5px;
+                viewbox-width: 9;
+                viewbox-height: 5;
+                stroke: Theme.ink;
+                stroke-width: 1.5px;
+                commands: root.open ? "M0.5,4.5 L4.5,0.5 L8.5,4.5" : "M0.5,0.5 L4.5,4.5 L8.5,0.5";
+            }
+        }
+    }
+    popup := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: root.width;
+        height: min(300px, root.model.length * 36px + 10px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.surface;
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000050;
+            FocusScope {
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if (event.text == Key.DownArrow) { root.highlighted = min(root.highlighted + 1, root.model.length - 1); return accept; }
+                    if (event.text == Key.UpArrow) { root.highlighted = max(root.highlighted - 1, 0); return accept; }
+                    if (event.text == Key.Return || event.text == " ") { root.pick(root.highlighted); popup.close(); return accept; }
+                    if (event.text == Key.Escape || event.text == Key.Tab) { popup.close(); return accept; }
+                    return accept;
+                }
+                Flickable {
+                    x: 5px;
+                    y: 5px;
+                    width: parent.width - 10px;
+                    height: parent.height - 10px;
+                    content-height: root.model.length * 36px;
+                    for item[index] in root.model: Rectangle {
+                        y: index * 36px;
+                        height: 36px;
+                        border-radius: 5px;
+                        background: index == root.highlighted ? Theme.selected : transparent;
+                        accessible-role: list-item;
+                        accessible-label: item;
+                        row := TouchArea {
+                            mouse-cursor: pointer;
+                            changed has-hover => { if (self.has-hover) { root.highlighted = index; } }
+                            clicked => { root.pick(index); popup.close(); }
+                        }
+                        Text {
+                            x: 8px;
+                            width: parent.width - 32px;
+                            height: 100%;
+                            text: item;
+                            color: Theme.ink;
+                            font-weight: index == root.current-index ? 600 : 400;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if index == root.current-index: Path {
+                            x: parent.width - 20px;
+                            y: 14px;
+                            width: 10px;
+                            height: 8px;
+                            viewbox-width: 10;
+                            viewbox-height: 8;
+                            stroke: Theme.accent;
+                            stroke-width: 2px;
+                            commands: "M1,4 L4,7 L9,1";
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    in property <bool> password;
+    in property <bool> read-only;
+    in property <length> text-size: 14px;
+    in property <string> family;
+    callback accepted;
+
+    height: max(36px, input.preferred-height + 16px);
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.border;
+    background: Theme.surface;
+    opacity: enabled ? 1 : 0.6;
+    clip: true;
+    input := TextInput {
+        x: 11px;
+        width: parent.width - 22px;
+        height: parent.height;
+        color: Theme.ink;
+        font-size: root.text-size;
+        font-family: root.family;
+        enabled: root.enabled;
+        read-only: root.read-only;
+        single-line: !root.read-only;
+        wrap: root.read-only ? word-wrap : no-wrap;
+        vertical-alignment: center;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.surface;
+        input-type: root.password ? InputType.password : InputType.text;
+        accessible-role: text-input;
+        accessible-label: root.label;
+        accessible-value: root.password ? "" : self.text;
+        accepted => { root.accepted(); }
+    }
+    if input.text == "" && root.placeholder != "": Text {
+        x: 11px;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.muted;
+        opacity: 0.7;
+        vertical-alignment: center;
+    }
+}
+
+export component Expander inherits VerticalLayout {
+    in property <string> title;
+    in property <string> content;
+    in property <length> box-height: 120px;
+    in-out property <bool> expanded;
+    spacing: 8px;
+    Rectangle {
+        height: 24px;
+        accessible-role: button;
+        accessible-label: root.title;
+        accessible-expandable: true;
+        accessible-expanded: root.expanded;
+        accessible-action-default => { root.expanded = !root.expanded; }
+        touch := TouchArea {
+            width: heading.preferred-width;
+            mouse-cursor: pointer;
+            clicked => { root.expanded = !root.expanded; }
+        }
+        scope := FocusScope {
+            width: 0px;
+            key-pressed(event) => {
+                if (event.text == " " || event.text == Key.Return) { root.expanded = !root.expanded; return accept; }
+                return reject;
+            }
+        }
+        heading := HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 9px;
+                    background: touch.has-hover || scope.has-focus ? Theme.selected : Theme.control;
+                    Path {
+                        width: 8px;
+                        height: 4px;
+                        viewbox-width: 8;
+                        viewbox-height: 4;
+                        stroke: Theme.ink;
+                        stroke-width: 1.5px;
+                        commands: root.expanded ? "M0,4 L4,0 L8,4" : "M0,0 L4,4 L8,0";
+                    }
+                }
+            }
+            Text { text: root.title; color: Theme.ink; vertical-alignment: center; }
+        }
+    }
+    if root.expanded: Rectangle {
+        height: root.box-height;
+        border-radius: 6px;
+        background: Theme.subtle;
+        clip: true;
+        scroll := ScrollView {
+            x: 8px;
+            y: 6px;
+            width: parent.width - 10px;
+            height: parent.height - 12px;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, lines.preferred-height);
+            changed content-height => { self.content-y = self.visible-height - self.content-height; }
+            lines := TextInput {
+                width: scroll.visible-width;
+                text: root.content;
+                read-only: true;
+                single-line: false;
+                wrap: word-wrap;
+                color: Theme.ink;
+                font-family: "Consolas";
+                font-size: 11px;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.surface;
+            }
+        }
+    }
+}

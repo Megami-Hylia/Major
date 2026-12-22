@@ -1,0 +1,202 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Label, Muted, Section, Gap, Button } from "widgets.slint";
+import { Usb, Settings, Phone, Apple, UsbPage, SettingsPage, PhonePage, ApplePage } from "pages.slint";
+import { WifiDialog, HelpDialog } from "dialogs.slint";
+
+export { Theme, Usb, Settings, Phone, Apple, WifiDialog, HelpDialog }
+
+export enum Page { usb, apple, phone, settings }
+
+export struct Device { model: string, status: string, serial: string }
+
+component DeviceRow inherits Rectangle {
+    in property <Device> device;
+    in property <bool> selected;
+    callback clicked;
+    height: content.preferred-height;
+    border-radius: 6px;
+    background: touch.has-hover ? Theme.control : selected ? Theme.selected : transparent;
+    accessible-role: list-item;
+    accessible-label: device.model + ", " + device.status;
+    accessible-item-selectable: true;
+    accessible-item-selected: selected;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea { clicked => { root.clicked(); } }
+    content := VerticalLayout {
+        padding: 10px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 4px;
+        Label { text: device.model; font-weight: 600; wrap: no-wrap; overflow: elide; }
+        Muted { text: device.status; font-size: 12px; wrap: no-wrap; overflow: elide; }
+        Label { text: device.serial; font-size: 11px; wrap: no-wrap; overflow: elide; }
+    }
+}
+
+global Tip {
+    in-out property <string> text;
+    in-out property <length> y;
+}
+
+component NavButton inherits Button {
+    in property <string> full;
+    in property <string> short;
+    text: Settings.compact ? short : full;
+    label: full;
+    text-size: Settings.compact ? 10px : 14px;
+    side-padding: Settings.compact ? 0px : 14px;
+    changed hovered => {
+        if (Settings.compact && self.hovered) { Tip.text = full; Tip.y = self.absolute-position.y; }
+        else if (Tip.text == full) { Tip.text = ""; }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Major";
+    icon: @image-url("../assets/major.png");
+    background: Theme.background;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+    preferred-width: 1424px;
+    preferred-height: 781px;
+    min-width: 1164px;
+    min-height: 681px;
+
+    in-out property <Page> page;
+    in property <[Device]> devices;
+    in property <int> selected-device: -1;
+    in property <string> device-count: "Ricerca dispositivi…";
+    in property <bool> refreshing;
+    callback select-device(int);
+    callback refresh;
+    callback show-usb;
+    callback show-apple;
+    callback show-phone;
+    callback show-settings;
+    callback show-wifi;
+    callback toggle-sidebar;
+
+    property <bool> small: Settings.compact;
+    property <bool> bare: Apple.fullscreen;
+
+    forward-focus: keys;
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (root.page == Page.apple && !event.repeat && (event.text == Key.F11 || (event.text == Key.Escape && Apple.fullscreen))) {
+                Apple.toggle-fullscreen();
+                return accept;
+            }
+            if (event.modifiers.alt && !event.modifiers.control && root.page == Page.usb) {
+                if (event.text == "a" && Usb.can-start) { Usb.start(); return accept; }
+                if (event.text == "t" && Usb.can-stop) { Usb.stop(); return accept; }
+                if (event.text == "s" && Usb.can-screenshot) { Usb.screenshot(); return accept; }
+            }
+            if (event.modifiers.alt && !event.modifiers.control && event.text == "w") { root.show-wifi(); return accept; }
+            return reject;
+        }
+
+        HorizontalLayout {
+            if !bare: VerticalLayout {
+                width: small ? 64px : 228px;
+                HorizontalLayout {
+                    height: 64px;
+                    padding-left: small ? 18px : 24px;
+                    spacing: 10px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        Image { source: @image-url("../assets/major.png"); width: 28px; height: 28px; accessible-label: "Logo Major"; }
+                    }
+                    if !small: Label { text: "Major"; font-size: 19px; font-weight: 600; vertical-alignment: center; }
+                }
+                VerticalLayout {
+                    padding-left: small ? 8px : 16px;
+                    padding-right: small ? 8px : 16px;
+                    padding-top: 12px;
+                    padding-bottom: 24px;
+                    if !small: VerticalLayout {
+                        vertical-stretch: 0;
+                        HorizontalLayout { padding-left: 8px; Section { text: "Dispositivi"; } }
+                        Gap { size: 12px; }
+                        Button { text: "Aggiorna dispositivi"; enabled: !root.refreshing; clicked => { root.refresh(); } }
+                        Gap { size: 16px; }
+                    }
+                    if !small && root.devices.length == 0: HorizontalLayout {
+                        vertical-stretch: 1;
+                        padding-left: 8px;
+                        padding-top: 12px;
+                        Muted { text: "Nessun dispositivo rilevato.\nCollega il telefono via USB.\nPer il Wi-Fi usa il pulsante in basso."; }
+                    }
+                    if !small && root.devices.length != 0: ScrollView {
+                        vertical-stretch: 1;
+                        content-width: self.visible-width;
+                        content-height: rows.preferred-height;
+                        rows := VerticalLayout {
+                            width: parent.visible-width;
+                            alignment: start;
+                            spacing: 6px;
+                            for device[index] in root.devices: DeviceRow {
+                                device: device;
+                                selected: index == root.selected-device;
+                                clicked => { root.select-device(index); }
+                            }
+                        }
+                    }
+                    if small: Rectangle { vertical-stretch: 1; }
+                    VerticalLayout {
+                        vertical-stretch: 0;
+                        NavButton { full: "Android USB / ADB"; short: "USB"; clicked => { root.show-usb(); } }
+                        Gap { size: 24px; }
+                        NavButton { full: "Ricevi da iPhone/iPad"; short: "iOS"; clicked => { root.show-apple(); } }
+                        Gap { size: 8px; }
+                        NavButton { full: "Ricevi da Android"; short: "Android"; clicked => { root.show-phone(); } }
+                        Gap { size: 8px; }
+                        NavButton { full: "Collega via Wi-Fi (ADB)"; short: "ADB Wi-Fi"; clicked => { root.show-wifi(); } }
+                        Gap { size: 8px; }
+                        NavButton { full: "Apri cartella acquisizioni"; short: "Cartella"; clicked => { Settings.open-folder(); } }
+                        Gap { size: 16px; }
+                        NavButton { full: "Impostazioni"; short: "Imp."; clicked => { root.show-settings(); } }
+                        Gap { size: 16px; }
+                        Rectangle {
+                            height: 17px;
+                            Muted { x: 8px; width: 188px; visible: !small; text: root.device-count; font-size: 12px; wrap: no-wrap; }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                if !bare: HorizontalLayout {
+                    height: 64px;
+                    padding-left: 12px;
+                    padding-right: 24px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Button { width: 36px; side-padding: 0px; text: small ? "›" : "‹"; text-size: 24px; label: small ? "Espandi barra laterale" : "Riduci barra laterale"; clicked => { root.toggle-sidebar(); } }
+                    }
+                    Muted { text: "Il tuo schermo sul desktop"; vertical-alignment: center; horizontal-stretch: 1; }
+                    Muted { text: "Gratuito · Locale · Open source"; font-size: 12px; vertical-alignment: center; wrap: no-wrap; }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    if root.page == Page.usb: UsbPage { x: 0; y: 0; width: parent.width - 8px; height: parent.height - 8px; }
+                    if root.page == Page.settings: SettingsPage { x: 0; y: 0; width: parent.width - 8px; height: parent.height - 8px; }
+                    if root.page == Page.phone: PhonePage { width: 100%; height: 100%; }
+                    if root.page == Page.apple: ApplePage { width: 100%; height: 100%; }
+                }
+            }
+        }
+        if Tip.text != "": Rectangle {
+            x: 66px;
+            y: Tip.y + 4px;
+            width: tip-text.preferred-width + 20px;
+            height: 28px;
+            border-radius: 6px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.border;
+            tip-text := Label { text: Tip.text; font-size: 12px; wrap: no-wrap; }
+        }
+    }
+}

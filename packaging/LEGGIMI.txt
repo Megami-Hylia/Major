@@ -1,0 +1,59 @@
+Major 0.7.0 - Windows x64
+
+Estrarre TUTTO lo ZIP e aprire Major.exe. Conservare tools,
+third-party e scripts accanto all'app. Ricevitori inclusi.
+Nessun account, abbonamento o servizio a pagamento obbligatorio.
+
+IPHONE / IPAD
+Premere Ricevi da iPhone/iPad. Collegare il dispositivo alla stessa LAN.
+Aprire Centro di Controllo > Duplica schermo (due rettangoli sovrapposti),
+selezionare il nome mostrato sul PC. Solo al primo collegamento di ogni
+dispositivo va inserito il codice mostrato sul PC: poi si ricollega da solo.
+Non serve un'app iOS. Il riquadro riceve schermo e audio; nessun controllo
+remoto. Usare contenuto non protetto: DRM puo dare schermo nero o silenzio.
+Schermo intero: pulsante/F11; uscita: pulsante/Esc. La rotazione segue il
+ dispositivo. Stop dal PC: Interrompi ricezione o chiusura della finestra.
+Stop dal dispositivo: Interrompi duplicazione.
+
+Il backend UxPlay 1.74 experimental usa mDNS interno: non richiede Bonjour
+ o MSYS2 installati. Evitare rete ospiti, isolamento client, VPN e filtri
+multicast. Se bloccato dal firewall, consentire tools/airplay/uxplay.exe
+sulla LAN usata. Lo script facoltativo scripts/Configure-AirPlayFirewall.ps1
+crea regole limitate a eseguibile e sottorete locale; richiede PowerShell
+amministratore, profilo Private predefinito. Il profilo Public richiede
+scelta esplicita. Non cambia profilo rete e non disabilita il firewall.
+Porte: mDNS UDP5353; TCP7000-7002; UDP6000-6002. Non aprire porte sul router.
+
+ANDROID CON APP COMPLEMENTARE
+Installare Major-Android.apk (pagina dei download su GitHub). Premere Ricevi da Android sul PC,
+inserire sul telefono indirizzo PC, porta49977 e codice temporaneo.
+Premere Condividi schermo e accettare il consenso Android. Questa modalita
+trasmette solo video senza Debug USB, audio o controllo remoto.
+
+ANDROID USB / ADB
+Abilitare Debug USB, usare un cavo dati e autorizzare la chiave RSA sul
+telefono sbloccato. Selezionare il dispositivo e Avvia mirroring.
+La finestra scrcpy separata permette click, drag, rotella e tastiera.
+Alt+F/F11: schermo intero. Alt+R: richiedi rotazione. Ctrl+V: incolla.
+Screenshot e registrazione si comandano dal pannello. Terminare la
+registrazione regolarmente per finalizzare MP4. Audio Android disabilitato.
+Per Debug wireless Android11+ usare Collega via Wi-Fi (ADB); il codice
+Android non e il codice del ricevitore companion e non e il codice AirPlay.
+
+LICENZE E VERIFICHE
+Codice originale Major MIT. UxPlay GPL-3.0-or-later; GStreamer e
+ dipendenze mantengono le loro licenze. Conservare THIRD_PARTY_NOTICES.md,
+third-party nelle redistribuzioni; i sorgenti di terze parti sono nel file
+Major-sorgenti-terze-parti.zip accanto a ogni versione su GitHub.
+Non e dichiarata equivalenza completa a Vysor. Eseguibile non firmato.
+
+IMPOSTAZIONI
+Apri Impostazioni nella barra laterale per scegliere Chiaro, Scuro o Segui Windows. Il tema cambia subito e viene ricordato. Puoi anche scegliere pagina iniziale, avvio massimizzato, barra compatta e cartella acquisizioni.
+
+AGGIORNAMENTO 0.7.0
+Major e riscritto in Rust: un solo eseguibile, senza runtime .NET. Aspetto,
+funzioni e impostazioni salvate restano gli stessi. Il video dal telefono
+e convertito dalla scheda grafica. I telefoni gia associati con la versione
+precedente vanno associati di nuovo una volta, con l'app Android 0.7.0.
+App Android 0.7.0: disinstallare prima la versione 0.3.0, perche la firma
+e diversa. Icona a tutta superficie, codifica dall'hardware del telefono.
