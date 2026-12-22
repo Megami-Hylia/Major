@@ -1,6 +1,6 @@
 //! PC side: listens for phones, pairs them and hands out the video packets.
 use crate::protocol::*;
-use crate::sender::{hex, provider};
+use crate::sender::provider;
 use ring::digest::{digest, SHA256};
 use ring::rand::{SecureRandom, SystemRandom};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
@@ -60,7 +60,8 @@ pub trait VideoSink {
 
 struct Pairing {
     code: String,
-    secret: String,
+    /// The phone's proof and ours.
+    proofs: (String, String),
     until: Instant,
 }
 
@@ -102,7 +103,7 @@ impl Receiver {
             pc_name,
             fingerprint: digest(&SHA256, &identity.certificate).as_ref().to_vec(),
             identity: Mutex::new(identity),
-            pairing: Mutex::new(Pairing { code: String::new(), secret: String::new(), until: Instant::now() }),
+            pairing: Mutex::new(Pairing { code: String::new(), proofs: Default::default(), until: Instant::now() }),
             failures: Mutex::default(),
             connections: Mutex::default(),
             streaming: AtomicBool::new(false),
@@ -122,7 +123,7 @@ impl Receiver {
         self.port
     }
 
-    /// The code in 8 groups and the seconds it is still valid for (0: expired or used).
+    /// The code in 2 groups and the seconds it is still valid for (0: expired or used).
     pub fn pairing(&self) -> (String, u64) {
         let pairing = self.shared.pairing.lock().unwrap();
         (pairing.code.clone(), pairing.until.saturating_duration_since(Instant::now()).as_secs())
@@ -236,20 +237,20 @@ fn converse(shared: &Shared, socket: TcpStream, peer: IpAddr, authenticated: &mu
     let mut link = StreamOwned::new(session, Deadline::new(socket, AUTH_LIMIT));
     let request: AuthRequest = read_json(&mut link)?;
     let refuse = |link: &mut _, message: &str| {
-        write_json(link, &AuthResponse { ok: false, pc_name: None, token: None, error: Some(message.into()) })
+        write_json(link, &AuthResponse { ok: false, pc_name: None, token: None, proof: None, error: Some(message.into()) })
     };
     if shared.streaming.swap(true, Ordering::SeqCst) {
         refuse(&mut link, "Ricevitore occupato da un'altra connessione.")?;
         return Err(io::ErrorKind::UnexpectedEof.into());
     }
     let _slot = Slot(&shared.streaming);
-    let Some(token) = shared.authenticate(&request)? else {
+    let Some((token, proof)) = shared.authenticate(&request)? else {
         shared.register_failure(peer);
         refuse(&mut link, "Associazione non valida o scaduta. Richiedi un nuovo codice al PC.")?;
         return Err(io::ErrorKind::PermissionDenied.into());
     };
     *authenticated = true;
-    write_json(&mut link, &AuthResponse { ok: true, pc_name: Some(shared.pc_name.clone()), token: Some(token), error: None })?;
+    write_json(&mut link, &AuthResponse { ok: true, pc_name: Some(shared.pc_name.clone()), token: Some(token), proof, error: None })?;
     shared.events.status("Telefono autenticato. In attesa della condivisione esplicita.");
 
     let mut video: Option<Box<dyn VideoSink>> = None;
@@ -292,16 +293,16 @@ impl Shared {
     }
 
     fn new_code(&self) -> io::Result<()> {
-        let secret = base32(&self.random::<10>()?);
-        let raw = base32(&self.fingerprint[..10]) + &secret;
-        let groups: Vec<&str> = (0..8).map(|i| &raw[i * 4..i * 4 + 4]).collect();
+        let code = base32(&self.random::<{ CODE_LENGTH * 5 / 8 }>()?);
+        let proofs = proofs(&code, &self.fingerprint);
+        let (first, second) = code.split_at(CODE_LENGTH / 2);
         *self.pairing.lock().unwrap() =
-            Pairing { code: groups.join("-"), secret, until: Instant::now() + CODE_LIFE };
+            Pairing { code: format!("{first}-{second}"), proofs, until: Instant::now() + CODE_LIFE };
         Ok(())
     }
 
-    /// The token to use from now on, or None when the phone is not entitled to connect.
-    fn authenticate(&self, request: &AuthRequest) -> io::Result<Option<String>> {
+    /// The token to use from now on and, when pairing, our proof; or None when the phone is not entitled to connect.
+    fn authenticate(&self, request: &AuthRequest) -> io::Result<Option<(String, Option<String>)>> {
         let Some(device) = &request.device else { return Ok(None) };
         if request.version != 1 || device.chars().count() > 100 || device.chars().any(char::is_control) {
             return Ok(None);
@@ -312,18 +313,19 @@ impl Shared {
             (Some("resume"), _, Some(token)) => {
                 let hash = hash(token);
                 let known = self.identity.lock().unwrap().phones.iter().any(|phone| phone.hash == hash);
-                Ok(known.then(|| token.clone()))
+                Ok(known.then(|| (token.clone(), None)))
             }
             (Some("pair"), Some(secret), _) => {
-                {
+                let ours = {
                     let mut pairing = self.pairing.lock().unwrap();
-                    let matches = secret.len() == 16
-                        && secret.bytes().zip(pairing.secret.bytes()).fold(0, |all, (a, b)| all | (a ^ b)) == 0;
+                    let matches = secret.len() == 64
+                        && secret.bytes().zip(pairing.proofs.0.bytes()).fold(0, |all, (a, b)| all | (a ^ b)) == 0;
                     if Instant::now() >= pairing.until || !matches {
                         return Ok(None);
                     }
                     pairing.until = Instant::now();
-                }
+                    pairing.proofs.1.clone()
+                };
                 let token = base32(&self.random::<32>()?);
                 {
                     let mut identity = self.identity.lock().unwrap();
@@ -334,7 +336,7 @@ impl Shared {
                     self.events.save(&identity)?;
                 }
                 self.events.pairing_changed();
-                Ok(Some(token))
+                Ok(Some((token, Some(ours))))
             }
             _ => Ok(None),
         }
@@ -359,5 +361,45 @@ impl Shared {
         for socket in self.connections.lock().unwrap().values() {
             let _ = socket.shutdown(Shutdown::Both);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Quiet;
+    impl Events for Quiet {
+        fn status(&self, _: &str) {}
+        fn pairing_changed(&self) {}
+        fn stream_stopped(&self) {}
+        fn open_video(&self) -> io::Result<Box<dyn VideoSink>> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+        fn save(&self, _: &Identity) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A false PC on the network says yes to everyone: the phone must not believe it,
+    /// and what it gets from the phone must be of no use with the real PC.
+    #[test]
+    fn a_false_pc_is_refused() {
+        let start = || Receiver::start(0, "PC".into(), Identity::generate().unwrap(), Box::new(Quiet)).unwrap();
+        let (real, fake) = (start(), start());
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let config = fake.shared.config.clone();
+        let stolen = thread::spawn(move || {
+            let socket = Deadline::new(listener.accept().unwrap().0, AUTH_LIMIT);
+            let mut link = StreamOwned::new(ServerConnection::new(config).unwrap(), socket);
+            let request: AuthRequest = read_json(&mut link).unwrap();
+            let proof = request.secret.clone();
+            write_json(&mut link, &AuthResponse { ok: true, pc_name: None, token: Some("x".into()), proof, error: None }).unwrap();
+            request
+        });
+        let error = crate::sender::pair("127.0.0.1", port, &real.pairing().0, "x").err().unwrap();
+        assert!(error.to_string().contains("Questo non è il PC"), "{error}");
+        assert!(real.shared.authenticate(&stolen.join().unwrap()).unwrap().is_none());
     }
 }

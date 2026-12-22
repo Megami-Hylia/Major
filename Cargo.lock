@@ -2603,7 +2603,7 @@ dependencies = [
 
 [[package]]
 name = "major-android"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "jni 0.21.1",
  "major-stream",
@@ -2612,7 +2612,7 @@ dependencies = [
 
 [[package]]
 name = "major-desktop"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "glow",
  "if-addrs",
@@ -2630,7 +2630,7 @@ dependencies = [
 
 [[package]]
 name = "major-stream"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "major-stream",
  "rcgen",

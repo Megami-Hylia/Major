@@ -21,7 +21,7 @@ Il telefono si apre in una finestra separata, che puoi ridimensionare. Le scelte
 
 ## App Android
 
-- Il codice temporaneo ha 32 caratteri, dura 2 minuti e vale per un solo telefono. **Nuovo codice** ne crea un altro.
+- Il codice temporaneo ha 8 caratteri, dura 2 minuti e vale per un solo telefono. **Nuovo codice** ne crea un altro.
 - Android chiede il consenso a ogni condivisione. Puoi interrompere dall'app o dalla notifica.
 - Se la rete cade, l'app riprova da sola per circa un minuto e mezzo.
 - **Revoca telefoni associati** sul PC li scollega tutti.

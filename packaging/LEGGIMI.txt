@@ -1,4 +1,4 @@
-Major 0.7.0 - Windows x64
+Major 0.7.1 - Windows x64
 
 Estrarre TUTTO lo ZIP e aprire Major.exe. Conservare tools,
 third-party e scripts accanto all'app. Ricevitori inclusi.
@@ -49,6 +49,11 @@ Non e dichiarata equivalenza completa a Vysor. Eseguibile non firmato.
 
 IMPOSTAZIONI
 Apri Impostazioni nella barra laterale per scegliere Chiaro, Scuro o Segui Windows. Il tema cambia subito e viene ricordato. Puoi anche scegliere pagina iniziale, avvio massimizzato, barra compatta e cartella acquisizioni.
+
+AGGIORNAMENTO 0.7.1
+Il codice temporaneo per associare un telefono e di 8 caratteri invece di 32.
+Per associare un telefono nuovo servono la 0.7.1 sul PC e sul telefono. I
+telefoni gia associati con la 0.7.0 restano associati.
 
 AGGIORNAMENTO 0.7.0
 Major e riscritto in Rust: un solo eseguibile, senza runtime .NET. Aspetto,

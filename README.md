@@ -36,7 +36,8 @@ Altri file: [impronte SHA-256](https://github.com/Megami-Hylia/Major/releases/la
 
 | Versione | Computer | Telefono |
 |---|---|---|
-| [**0.7.0**](https://github.com/Megami-Hylia/Major/releases/tag/v0.7.0) | [Windows](https://github.com/Megami-Hylia/Major/releases/download/v0.7.0/Major-Windows-x64.zip) | [Android 0.7.0](https://github.com/Megami-Hylia/Major/releases/download/v0.7.0/Major-Android.apk) |
+| [**0.7.1**](https://github.com/Megami-Hylia/Major/releases/tag/v0.7.1) | [Windows](https://github.com/Megami-Hylia/Major/releases/download/v0.7.1/Major-Windows-x64.zip) | [Android 0.7.1](https://github.com/Megami-Hylia/Major/releases/download/v0.7.1/Major-Android.apk) |
+| [0.7.0](https://github.com/Megami-Hylia/Major/releases/tag/v0.7.0) | [Windows](https://github.com/Megami-Hylia/Major/releases/download/v0.7.0/Major-Windows-x64.zip) | [Android 0.7.0](https://github.com/Megami-Hylia/Major/releases/download/v0.7.0/Major-Android.apk) |
 | [0.5.1](https://github.com/Megami-Hylia/Major/releases/tag/v0.5.1) | [Windows](https://github.com/Megami-Hylia/Major/releases/download/v0.5.1/Major-0.5.1-win-x64.zip) | [Android 0.3.0](https://github.com/Megami-Hylia/Major/releases/download/v0.5.1/Major-Android-0.3.0-debug.apk) |
 
 > **Hai già l'app Android 0.3.0?** Disinstallala prima di installare la nuova: la firma è cambiata e Android rifiuterebbe l'aggiornamento. Poi associa di nuovo il telefono al PC.
@@ -72,7 +73,7 @@ Per i collegamenti Wi-Fi, computer e dispositivo devono essere sulla stessa rete
 1. Installa [Major-Android.apk](https://github.com/Megami-Hylia/Major/releases/latest/download/Major-Android.apk) sul telefono.
 2. Sul PC apri **Ricevi da Android**. Se Windows chiede il permesso per la rete, consentilo.
 3. Sul telefono scrivi l'indirizzo e il codice mostrati dal PC, poi premi **Associa**. Serve solo la prima volta.
-4. Premi **Condividi schermo** e accetta la richiesta di Android.
+4. Premi **Condividi schermo** e accetta la richiesta di Android. Per mostrare tutto il telefono, cambia **Una sola app** in schermo intero.
 
 ### iPhone e iPad
 
@@ -97,7 +98,7 @@ Se il dispositivo non trova il PC, vedi [la guida](docs/GUIDA.md#se-qualcosa-non
 - Funziona solo in rete locale o via cavo: non passa da Internet.
 - Le app protette, come film in streaming e alcune banche, possono apparire nere.
 - L'app Android trasmette solo il video. Per comandare il telefono serve il collegamento USB/ADB.
-- La 0.7.0 è una riscrittura completa. È stata provata al computer con un telefono simulato; le prove su telefoni e iPad veri sono ancora in corso. Se qualcosa non va, [segnalalo qui](https://github.com/Megami-Hylia/Major/issues).
+- La 0.7.1 è stata provata con un solo telefono vero, Android 15, collegato via cavo. Le prove in Wi-Fi e con iPhone e iPad sono ancora in corso. Se qualcosa non va, [segnalalo qui](https://github.com/Megami-Hylia/Major/issues).
 
 ## Documentazione
 

@@ -1,4 +1,4 @@
-Major è stato riscritto in Rust, per Windows e per Android. Aspetto e funzioni restano gli stessi.
+Codice più corto per associare il telefono e app Android più comoda.
 
 ## Quale file scaricare
 
@@ -10,14 +10,13 @@ Major è stato riscritto in Rust, per Windows e per Android. Aspetto e funzioni 
 
 ## Novità
 
-- **Windows:** un solo eseguibile, senza .NET. Si apre più in fretta e usa meno memoria; il video dal telefono è convertito dalla scheda grafica.
-- **Android:** app rifatta, da 11,5 a 3,9 MB, con codifica hardware e nuove schermate.
-- **Icona Android** a tutta superficie, senza bordo bianco.
-- **Download più leggero:** i sorgenti di terze parti sono ora in un file separato.
+- **Codice temporaneo di 8 caratteri** invece di 32, per esempio `ABCD-EFGH`. Telefono e PC verificano a vicenda di conoscerlo, senza inviarlo in rete.
+- **App Android:** la tastiera non copre più i campi da compilare e il testo non passa più sotto l'orologio.
 
 ## Prima di aggiornare
 
-- Disinstalla l'app Android 0.3.0: la firma è cambiata.
-- Associa di nuovo i telefoni con **Ricevi da Android**.
+- Aggiorna **sia il computer sia il telefono**: il codice corto funziona solo se entrambi hanno la 0.7.1.
+- Dalla 0.7.0 l'app Android si aggiorna direttamente e i telefoni già associati restano associati.
+- Dalla 0.3.0 devi prima disinstallare l'app Android, perché la firma è cambiata, e poi associare di nuovo il telefono.
 
-La nuova versione è stata provata al computer con un telefono simulato. Le prove su telefoni e iPad veri sono ancora in corso: se qualcosa non va, apri una [segnalazione](https://github.com/Megami-Hylia/Major/issues).
+Provata con un telefono Android 15 collegato via cavo. Le prove in Wi-Fi e con iPhone e iPad veri sono ancora in corso: se qualcosa non va, apri una [segnalazione](https://github.com/Megami-Hylia/Major/issues).

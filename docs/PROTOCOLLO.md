@@ -6,18 +6,22 @@ Questa specifica descrive il protocollo tra l'app Android di Major e il PC. Non 
 
 TCP, porta predefinita **49977**, TLS 1.2/1.3. Il certificato self-signed del PC è persistente e non è accettato genericamente da Android. Ogni intero multibyte è big-endian. Limiti verificati prima di allocare memoria.
 
-Codice di prima associazione: 32 caratteri Base32 RFC4648 senza padding (`A-Z2-7`). Sono accettati spazi e trattini come separatori. I primi 16 caratteri sono Base32 dei primi 10 byte di SHA-256 del certificato DER, gli altri 16 un segreto casuale da 10 byte. Valido 120 secondi, singolo uso. Il pin viene verificato durante l'handshake TLS, prima di inviare qualsiasi credenziale. Il resume usa il digest SHA-256 completo del certificato associato.
+Codice di prima associazione: 8 caratteri casuali Base32 RFC4648 (`A-Z2-7`, 40 bit). Sono accettati spazi e trattini come separatori; 0, 1 e 8 valgono O, I e B. Valido 120 secondi, singolo uso, 5 tentativi al minuto per indirizzo.
+
+Il codice non viene mai trasmesso. Finito l'handshake TLS, telefono e PC calcolano `PBKDF2-HMAC-SHA256(codice, sale = SHA-256 del certificato DER, 200000 giri, 64 byte)`: i primi 32 byte, in esadecimale maiuscolo, sono la prova del telefono (`secret`), gli altri 32 quella del PC (`proof`). Il telefono salva l'associazione solo se la prova del PC è giusta. Le prove valgono per un solo certificato, quindi un finto PC non può inoltrarle a quello vero, e i giri rendono impossibile ricavare il codice prima che scada.
+
+Il resume verifica durante l'handshake il digest SHA-256 completo del certificato associato, prima di inviare qualsiasi credenziale.
 
 Prima richiesta e risposta: `uint32 length` seguito da `length` byte di JSON UTF-8; massimo 16384 byte. Richiesta:
 
 ```json
-{"version":1,"kind":"pair","secret":"<ultimi16delcodice>","token":"","device":"<nome telefono>"}
+{"version":1,"kind":"pair","secret":"<prova del telefono>","token":"","device":"<nome telefono>"}
 ```
 
 Oppure `kind=resume`, `secret` vuoto, token precedentemente ricevuto. Risposta positiva:
 
 ```json
-{"ok":true,"pcName":"<nome PC>","token":"<token opaco base64url>","error":null}
+{"ok":true,"pcName":"<nome PC>","token":"<token opaco>","proof":"<prova del PC, solo con pair>","error":null}
 ```
 
 Risposta negativa: `ok=false`, `error` comprensibile. Non eseguire il contenuto dei nomi o degli errori. Il token è casuale a 256 bit e non va scritto nei log. Dopo un'associazione effettuata dalla schermata di collegamento il telefono può chiudere il socket senza trasmettere video. Per condividere apre una nuova connessione autenticata con `resume` dopo il consenso MediaProjection.

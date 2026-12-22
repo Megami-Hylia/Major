@@ -16,6 +16,7 @@ pub const PING: u8 = 4;
 pub const FLAG_KEYFRAME: i32 = 1;
 pub const FLAG_CODEC_CONFIG: i32 = 2;
 
+pub(crate) const CODE_LENGTH: usize = 8;
 const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 #[derive(Serialize, Deserialize)]
@@ -33,6 +34,8 @@ pub struct AuthResponse {
     pub ok: bool,
     pub pc_name: Option<String>,
     pub token: Option<String>,
+    /// Pairing only: shows that the PC knows the code too.
+    pub proof: Option<String>,
     pub error: Option<String>,
 }
 
@@ -57,14 +60,33 @@ pub fn base32(bytes: &[u8]) -> String {
     out
 }
 
-/// Accepts lower case, spaces and dashes; returns the 32 plain characters.
+/// Accepts lower case, spaces, dashes and the digits mistaken for letters; returns the 8 plain characters.
 pub fn normalize_code(code: &str) -> Option<String> {
     let text: String = code
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '-')
-        .map(|c| c.to_ascii_uppercase())
+        .map(|c| match c {
+            '0' => 'O',
+            '1' => 'I',
+            '8' => 'B',
+            _ => c.to_ascii_uppercase(),
+        })
         .collect();
-    (text.len() == 32 && text.bytes().all(|b| ALPHABET.contains(&b))).then_some(text)
+    (text.len() == CODE_LENGTH && text.bytes().all(|b| ALPHABET.contains(&b))).then_some(text)
+}
+
+/// What the phone and the PC show each other instead of the code, for this certificate only.
+/// The code is short, so a false PC could try them all on the phone's proof: the many rounds
+/// make that take far longer than the two minutes the code lives.
+pub(crate) fn proofs(code: &str, fingerprint: &[u8]) -> (String, String) {
+    let mut out = [0; 64];
+    let rounds = std::num::NonZeroU32::new(200_000).unwrap();
+    ring::pbkdf2::derive(ring::pbkdf2::PBKDF2_HMAC_SHA256, rounds, fingerprint, code.as_bytes(), &mut out);
+    (hex(&out[..32]), hex(&out[32..]))
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02X}")).collect()
 }
 
 pub fn valid_configuration(width: i32, height: i32, fps: i32) -> bool {
@@ -158,10 +180,10 @@ mod tests {
 
     #[test]
     fn codes_are_normalized_or_refused() {
-        let code = "abcd-EFGH-2345-67ab cdef-ghij-klmn-opqr";
-        assert_eq!(normalize_code(code).unwrap(), "ABCDEFGH234567ABCDEFGHIJKLMNOPQR");
-        assert!(normalize_code(&code[1..]).is_none());
-        assert!(normalize_code(&code.replace('2', "1")).is_none());
+        assert_eq!(normalize_code(" abcd-EF 27").unwrap(), "ABCDEF27");
+        assert_eq!(normalize_code("0188-ABCD").unwrap(), "OIBBABCD");
+        assert!(normalize_code("ABCD-EFG").is_none());
+        assert!(normalize_code("ABCD-EFG9").is_none());
     }
 
     #[test]

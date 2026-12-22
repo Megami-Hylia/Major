@@ -793,8 +793,7 @@ impl App {
         let Some(receiver) = &*receiver else { return };
         let (code, seconds) = receiver.pairing();
         let page = self.global::<Phone>();
-        let (first, second) = code.split_at(20.min(code.len()));
-        page.set_code(format!("{}\n{second}", first.trim_end_matches('-')).into());
+        page.set_code(code.into());
         page.set_expiry(match seconds {
             0 => "Codice scaduto o già usato. Generane uno nuovo.".into(),
             left => format!("Scade tra {}:{:02}", left / 60, left % 60).into(),

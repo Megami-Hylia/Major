@@ -20,8 +20,8 @@ pub const NOT_THIS_PC: &str =
 
 #[derive(Debug)]
 struct PinVerifier {
-    /// The first 10 bytes when pairing, all 32 afterwards.
-    pin: Vec<u8>,
+    /// None when pairing: then the PC has to prove that it knows the code.
+    pin: Option<Vec<u8>>,
     seen: Mutex<Vec<u8>>,
 }
 
@@ -35,7 +35,7 @@ impl ServerCertVerifier for PinVerifier {
         _: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
         let hash = digest(&SHA256, certificate).as_ref().to_vec();
-        if self.pin.len() < 10 || !hash.starts_with(&self.pin) {
+        if self.pin.as_ref().is_some_and(|pin| *pin != hash) {
             return Err(rustls::Error::General(NOT_THIS_PC.into()));
         }
         *self.seen.lock().unwrap() = hash;
@@ -77,11 +77,11 @@ pub struct Paired {
 
 const AUTH_LIMIT: Duration = Duration::from_secs(10);
 
-/// First association, with the 32 character code shown by the PC.
+/// First association, with the 8 character code shown by the PC.
 pub fn pair(host: &str, port: u16, code: &str, device: &str) -> io::Result<Paired> {
     let code = normalize_code(code)
-        .ok_or_else(|| invalid("Inserisci il codice completo di 32 caratteri mostrato dal PC."))?;
-    let (link, seen, response) = connect(host, port, unbase32(&code[..16]), "pair", &code[16..], "", device)?;
+        .ok_or_else(|| invalid("Inserisci il codice completo di 8 caratteri mostrato dal PC."))?;
+    let (link, seen, response) = connect(host, port, None, &code, "", device)?;
     let _ = link.sock.socket.shutdown(std::net::Shutdown::Both);
     let token = response.token.ok_or_else(|| invalid("Risposta del PC non valida."))?;
     Ok(Paired { pc_name: response.pc_name.unwrap_or_default(), pin: hex(&seen), token })
@@ -90,15 +90,14 @@ pub fn pair(host: &str, port: u16, code: &str, device: &str) -> io::Result<Paire
 /// A link ready for video, authenticated with a saved association.
 pub fn resume(host: &str, port: u16, pin: &str, token: &str, device: &str) -> io::Result<Link> {
     let pin = unhex(pin).ok_or_else(|| invalid("Associazione salvata non valida. Associa di nuovo il PC."))?;
-    Ok(connect(host, port, pin, "resume", "", token, device)?.0)
+    Ok(connect(host, port, Some(pin), "", token, device)?.0)
 }
 
 fn connect(
     host: &str,
     port: u16,
-    pin: Vec<u8>,
-    kind: &str,
-    secret: &str,
+    pin: Option<Vec<u8>>,
+    code: &str,
     token: &str,
     device: &str,
 ) -> io::Result<(Link, Vec<u8>, AuthResponse)> {
@@ -115,6 +114,7 @@ fn connect(
     }
     let socket = socket.ok_or(last)?;
     socket.set_nodelay(true)?;
+    let kind = if pin.is_some() { "resume" } else { "pair" };
     let verifier = Arc::new(PinVerifier { pin, seen: Mutex::default() });
     let config = ClientConfig::builder_with_provider(Arc::new(provider()))
         .with_safe_default_protocol_versions()
@@ -124,14 +124,18 @@ fn connect(
         .with_no_client_auth();
     // The name is not used: the certificate is checked by its hash.
     let name = ServerName::try_from("major").map_err(io::Error::other)?;
-    let session = ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
-    let mut link = StreamOwned::new(session, Deadline::new(socket, AUTH_LIMIT));
+    let mut session = ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
+    let mut socket = Deadline::new(socket, AUTH_LIMIT);
+    session.complete_io(&mut socket)?;
+    let seen = verifier.seen.lock().unwrap().clone();
+    let (ours, theirs) = if kind == "pair" { proofs(code, &seen) } else { Default::default() };
+    let mut link = StreamOwned::new(session, socket);
     write_json(
         &mut link,
         &AuthRequest {
             version: 1,
             kind: Some(kind.into()),
-            secret: Some(secret.into()),
+            secret: Some(ours),
             token: Some(token.into()),
             device: Some(device.chars().filter(|c| !c.is_control()).take(100).collect()),
         },
@@ -141,26 +145,10 @@ fn connect(
         let message = response.error.unwrap_or_else(|| "Il PC ha rifiutato il collegamento.".into());
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, message));
     }
-    let seen = verifier.seen.lock().unwrap().clone();
-    Ok((link, seen, response))
-}
-
-fn unbase32(text: &str) -> Vec<u8> {
-    let (mut buffer, mut bits, mut out) = (0u32, 0, Vec::new());
-    for byte in text.bytes() {
-        let value = if byte >= b'A' { byte - b'A' } else { byte - b'2' + 26 };
-        buffer = buffer << 5 | value as u32;
-        bits += 5;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((buffer >> bits) as u8);
-        }
+    if kind == "pair" && response.proof.as_deref() != Some(&theirs) {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, NOT_THIS_PC));
     }
-    out
-}
-
-pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02X}")).collect()
+    Ok((link, seen, response))
 }
 
 fn unhex(text: &str) -> Option<Vec<u8>> {

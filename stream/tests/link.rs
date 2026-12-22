@@ -48,17 +48,18 @@ impl VideoSink for Log {
     }
 }
 
+fn wrong(code: &str) -> String {
+    format!("{}{}", &code[..8], if code.ends_with('A') { "B" } else { "A" })
+}
+
 #[test]
 fn pair_then_stream_then_revoke() {
     let log = Log::default();
     let mut receiver = Receiver::start(0, "PC".into(), Identity::generate().unwrap(), Box::new(log.clone())).unwrap();
     let (port, code) = (receiver.port(), receiver.pairing().0);
 
-    let wrong_pc = format!("AAAA{}", &code[4..]);
-    let error = sender::pair("127.0.0.1", port, &wrong_pc, "Telefono").err().unwrap();
-    assert!(error.to_string().contains("Questo non è il PC"), "{error}");
-    let wrong_secret = format!("{}{}", &code[..35], if code.ends_with("AAAA") { "BBBB" } else { "AAAA" });
-    assert!(sender::pair("127.0.0.1", port, &wrong_secret, "Telefono").is_err());
+    assert_eq!(code.len(), 9, "8 characters and a dash");
+    assert!(sender::pair("127.0.0.1", port, &wrong(&code), "Telefono").is_err());
 
     let paired = sender::pair("127.0.0.1", port, &code.to_lowercase(), "Telefono").unwrap();
     assert_eq!(paired.pc_name, "PC");
@@ -102,7 +103,7 @@ fn repeated_guesses_are_blocked() {
     let log = Log::default();
     let receiver = Receiver::start(0, "PC".into(), Identity::generate().unwrap(), Box::new(log)).unwrap();
     let code = receiver.pairing().0;
-    let wrong = format!("{}{}", &code[..35], if code.ends_with("AAAA") { "BBBB" } else { "AAAA" });
+    let wrong = wrong(&code);
     for _ in 0..5 {
         assert_eq!(sender::pair("127.0.0.1", receiver.port(), &wrong, "x").err().unwrap().kind(), io::ErrorKind::PermissionDenied);
         std::thread::sleep(Duration::from_millis(30));

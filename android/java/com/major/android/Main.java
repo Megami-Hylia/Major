@@ -16,6 +16,7 @@ import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -81,21 +82,23 @@ public final class Main extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
-        scroll.setBackgroundColor(getColor(R.color.background));
         // Readable on tablets and in landscape.
         Ui.Narrow narrow = new Ui.Narrow(this, ui.dp(600));
         narrow.addView(page);
         scroll.addView(narrow);
+        // The frame takes the bars and the keyboard, so the page itself shrinks and Android scrolls to the field in use.
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(getColor(R.color.background));
+        frame.addView(scroll);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
-            scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            frame.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return WindowInsets.CONSUMED;
             });
         }
-        setContentView(scroll);
+        setContentView(frame);
         refresh();
     }
 
@@ -141,12 +144,11 @@ public final class Main extends Activity {
         address.addView(right, narrow);
         ui.add(form, address, 14);
         LinearLayout codeBox = ui.column();
-        code = ui.field(codeBox, "Codice temporaneo del PC", "ABCD-EFGH-…", 3);
+        code = ui.field(codeBox, "Codice temporaneo del PC", "ABCD-EFGH", 3);
         code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        code.setImeOptions(EditorInfo.IME_ACTION_DONE);
         code.setTypeface(android.graphics.Typeface.MONOSPACE);
-        code.setSingleLine(false);
-        code.setMaxLines(3);
         ui.add(form, codeBox, 14);
         problem = ui.text("", 14, R.color.error, false);
         problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE);
@@ -191,7 +193,7 @@ public final class Main extends Activity {
         int parsed = number.matches("\\d{1,5}") ? Integer.parseInt(number) : 0;
         if (address.isEmpty()) { complain("Inserisci l'indirizzo mostrato dal PC, per esempio 192.168.1.20."); host.requestFocus(); return; }
         if (parsed < 1 || parsed > 65535) { complain("La porta è un numero da 1 a 65535. Di solito è 49977."); port.requestFocus(); return; }
-        if (secret.replaceAll("[\\s-]", "").length() != 32) { complain("Inserisci il codice completo di 32 caratteri mostrato dal PC."); code.requestFocus(); return; }
+        if (secret.replaceAll("[\\s-]", "").length() != 8) { complain("Inserisci il codice completo di 8 caratteri mostrato dal PC."); code.requestFocus(); return; }
         complain(null);
         pairing = true;
         refresh();
